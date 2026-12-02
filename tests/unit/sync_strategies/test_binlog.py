@@ -153,8 +153,8 @@ class TestBinlogSyncStrategy(TestCase):
                                                       *args):
 
         # we're dealing with local datetimes, so tests passing depend on the local timezone
-        # pin the TZ to EET to avoid flakiness
-        os.environ['TZ'] = 'EET'
+        # pin the TZ to Europe/Athens to avoid flakiness
+        os.environ['TZ'] = 'Europe/Athens'
 
         config = {
             'server_id': '123',
@@ -934,8 +934,8 @@ class TestBinlogSyncStrategy(TestCase):
                                           *args):
 
         # we're dealing with local datetimes, so tests passing depend on the local timezone
-        # pin the TZ to EET to avoid flakiness
-        os.environ['TZ'] = 'EET'
+        # pin the TZ to Europe/Athens to avoid flakiness
+        os.environ['TZ'] = 'Europe/Athens'
 
         config = {
             'server_id': '123',
