@@ -911,6 +911,8 @@ class TestBinlogSyncStrategy(TestCase):
                         'server_id': 123,
                         'report_slave': socket.gethostname(),
                         'only_events': [WriteRowsEvent, UpdateRowsEvent, DeleteRowsEvent, RotateEvent],
+                        'only_schemas': {'my_db'},
+                        'only_tables': {'stream1', 'stream2'},
                         'log_file': 'binlog0001',
                         'log_pos': 50,
                         'resume_stream': True,
@@ -1702,6 +1704,8 @@ class TestBinlogSyncStrategy(TestCase):
                         'server_id': 123,
                         'report_slave': socket.gethostname(),
                         'only_events': [WriteRowsEvent, UpdateRowsEvent, DeleteRowsEvent, GtidEvent, MariadbGtidEvent],
+                        'only_schemas': {'my_db'},
+                        'only_tables': {'stream1', 'stream2'},
                         'auto_position': '0-123-555',
                     }
                 )
@@ -1815,7 +1819,7 @@ class TestBinlogSyncStrategy(TestCase):
     def test_create_binlog_stream_reader_reads_names_from_the_event_by_default(self, reader_mock, _):
         config = {'engine': 'mysql', 'use_gtid': False, 'server_id': 1}
 
-        binlog.create_binlog_stream_reader(config, 'binlog0001', 4, None)
+        binlog.create_binlog_stream_reader(config, 'binlog0001', 4, None, {})
 
         # mysql-replication takes the column names from the binlog event, so it must not fall back
         # to the table definition as it is now
@@ -1826,7 +1830,7 @@ class TestBinlogSyncStrategy(TestCase):
     def test_create_binlog_stream_reader_reads_names_from_the_table_for_an_old_server(self, reader_mock, _):
         config = {'engine': 'mysql', 'use_gtid': False, 'server_id': 1}
 
-        binlog.create_binlog_stream_reader(config, 'binlog0001', 4, None, legacy_column_mapping=True)
+        binlog.create_binlog_stream_reader(config, 'binlog0001', 4, None, {}, legacy_column_mapping=True)
 
         self.assertTrue(reader_mock.call_args.kwargs['use_column_name_cache'])
 

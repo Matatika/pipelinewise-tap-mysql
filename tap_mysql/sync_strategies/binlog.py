@@ -958,6 +958,7 @@ def create_binlog_stream_reader(
         log_file: Optional[str],
         log_pos: Optional[int],
         gtid_pos: Optional[str],
+        binlog_streams_map: Dict[str, Any],
         legacy_column_mapping: bool = False
 ) -> BinLogStreamReader:
     """
@@ -968,6 +969,7 @@ def create_binlog_stream_reader(
         log_file: binlog file name to start replication from (Optional if using gtid)
         log_pos: binlog pos to start replication from (Optional if using gtid)
         gtid_pos: GTID pos to start replication from (Optional if using log_file & pos)
+        binlog_streams_map: tables to stream using binlog
         legacy_column_mapping: True if the server cannot put the column names in the binlog, so
             mysql-replication has to read them from the table definition as it is now
 
@@ -982,6 +984,14 @@ def create_binlog_stream_reader(
 
     engine = config['engine']
 
+    only_schemas = set()
+    only_tables = set()
+
+    for stream in binlog_streams_map.values():
+        catalog_entry = stream['catalog_entry']
+        only_schemas.add(common.get_database_name(catalog_entry))
+        only_tables.add(catalog_entry.table)
+
     kwargs = {
         'connection_settings': {},
         'pymysql_wrapper': make_connection_wrapper(config),
@@ -989,11 +999,10 @@ def create_binlog_stream_reader(
         'server_id': server_id,  # slave server ID
         'report_slave': socket.gethostname() or 'pipelinewise',  # this is so this slave appears in SHOW SLAVE HOSTS;
         'only_events': [WriteRowsEvent, UpdateRowsEvent, DeleteRowsEvent],
+        # Let mysql-replication drop the events of other tables before it decodes them
+        'only_schemas': only_schemas,
+        'only_tables': only_tables,
     }
-
-    # only fetch events pertaining to the schemas in filter db.
-    if config.get('filter_dbs'):
-        kwargs['only_schemas'] = config['filter_dbs'].split(',')
 
     # Only ask mysql-replication to read the column names from the table definition when the server
     # is too old to put them in the binlog. Keep it switched off otherwise, because it maps the
@@ -1059,7 +1068,8 @@ def sync_binlog_stream(
     reader = None
 
     try:
-        reader = create_binlog_stream_reader(config, log_file, log_pos, gtid, legacy_column_mapping)
+        reader = create_binlog_stream_reader(config, log_file, log_pos, gtid, binlog_streams_map,
+                                             legacy_column_mapping)
 
         end_log_file, end_log_pos = fetch_current_log_file_and_pos(mysql_conn)
         LOGGER.info('Current Master binlog file and pos: %s %s', end_log_file, end_log_pos)
