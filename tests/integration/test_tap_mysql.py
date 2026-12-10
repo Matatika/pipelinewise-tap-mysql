@@ -946,6 +946,37 @@ class TestBinlogReplication(unittest.TestCase):
         self.assertIsNotNone(singer.get_bookmark(self.state, 'tap_mysql_test-binlog_2', 'log_file'))
         self.assertIsNotNone(singer.get_bookmark(self.state, 'tap_mysql_test-binlog_2', 'log_pos'))
 
+    def test_binlog_stream_ignores_unselected_tables(self):
+        global SINGER_MESSAGES
+
+        with connect_with_backoff(self.conn) as open_conn:
+            with open_conn.cursor() as cursor:
+                cursor.execute('CREATE TABLE binlog_unselected (id int)')
+                for i in range(binlog.UPDATE_BOOKMARK_PERIOD):
+                    cursor.execute('INSERT INTO binlog_unselected (id) VALUES (%s)', (i,))
+
+            open_conn.commit()
+
+        end_log_file, end_log_pos = binlog.fetch_current_log_file_and_pos(self.conn)
+
+        config = test_utils.get_db_config()
+        config['server_id'] = "100"
+
+        tap_mysql.do_sync(self.conn, config, self.catalog, self.state)
+
+        state_messages = [m for m in SINGER_MESSAGES if isinstance(m, singer.StateMessage)]
+        record_messages = [m for m in SINGER_MESSAGES if isinstance(m, singer.RecordMessage)]
+
+        # The events of the unselected table do not reach the tap, so they cause no STATE message
+        self.assertEqual(2, len(state_messages))
+        self.assertEqual({'tap_mysql_test-binlog_1', 'tap_mysql_test-binlog_2'},
+                         {m.stream for m in record_messages})
+        self.assertEqual(10, len(record_messages))
+
+        for stream in ('tap_mysql_test-binlog_1', 'tap_mysql_test-binlog_2'):
+            self.assertEqual(end_log_file, singer.get_bookmark(self.state, stream, 'log_file'))
+            self.assertEqual(end_log_pos, singer.get_bookmark(self.state, stream, 'log_pos'))
+
     def test_binlog_stream_with_alteration(self):
         global SINGER_MESSAGES
 
